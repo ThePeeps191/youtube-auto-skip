@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YouTube Auto Skip: presses "Skip" on YouTube ads for you</title>
+  <meta name="description" content="A tiny Chrome extension that presses YouTube's Skip button the moment it appears. Not an ad blocker: unskippable ads play normally.">
+  <meta property="og:title" content="YouTube Auto Skip">
+  <meta property="og:description" content="Presses YouTube's Skip button the moment it appears. Not an ad blocker.">
+  <meta property="og:image" content="https://thepeeps191.github.io/youtube-auto-skip/icon.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <style>
+    :root {
+      --bg: #0e0e10;
+      --bg-2: #16161a;
+      --line: #2a2a31;
+      --text: #f2f2f4;
+      --muted: #a3a3ad;
+      --red: #e53935;
+      --red-2: #ff5a52;
+      --radius: 14px;
+      --max: 1080px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; }
+    .wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+
+    /* Nav */
+    nav { position: sticky; top: 0; z-index: 10; background: rgba(14,14,16,.82); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+    nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; letter-spacing: -.01em; }
+    .brand img { width: 26px; height: 26px; border-radius: 6px; }
+    .nav-links { display: flex; gap: 22px; font-size: 14px; }
+    .nav-links a { color: var(--muted); text-decoration: none; }
+    .nav-links a:hover { color: var(--text); }
+
+    /* Hero */
+    .hero { padding: 84px 24px 64px; display: grid; grid-template-columns: 1.05fr 1fr; gap: 56px; align-items: center; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; }
+    .eyebrow b { color: var(--text); font-weight: 600; }
+    h1 { font-size: clamp(38px, 5.4vw, 60px); line-height: 1.04; letter-spacing: -.035em; margin: 18px 0 18px; }
+    h1 em { font-style: normal; color: var(--red-2); }
+    .lede { font-size: 19px; color: var(--muted); max-width: 32em; margin: 0 0 30px; }
+    .lede strong { color: var(--text); font-weight: 600; }
+    .ctas { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .btn { display: inline-flex; align-items: center; gap: 10px; padding: 13px 20px; border-radius: 10px; font-weight: 600; text-decoration: none; font-size: 15px; transition: transform .12s, background .12s, border-color .12s; }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary { background: var(--red); color: #fff; }
+    .btn-primary:hover { background: var(--red-2); }
+    .btn-ghost { border: 1px solid var(--line); color: var(--text); }
+    .btn-ghost:hover { border-color: #44444d; }
+    .btn svg { width: 18px; height: 18px; }
+    .fine { margin-top: 14px; font-size: 13px; color: var(--muted); }
+
+    /* Animated player demo */
+    .player { position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; background: #000; border: 1px solid var(--line); box-shadow: 0 30px 80px -30px rgba(229,57,53,.35), 0 10px 30px rgba(0,0,0,.5); }
+    .scene { position: absolute; inset: 0; }
+    .scene.video { background:
+        radial-gradient(120% 90% at 20% 15%, #3a6ea5 0%, transparent 55%),
+        radial-gradient(90% 80% at 85% 80%, #2e8b6e 0%, transparent 55%),
+        linear-gradient(160deg, #1d2b44, #0f1a1f); }
+    .scene.video::after { content: ""; position: absolute; left: 50%; top: 50%; width: 22%; aspect-ratio: 1; transform: translate(-50%,-50%); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffd27a, #f08a3c 60%, #b8502a); opacity: .9; }
+    .scene.ad { background:
+        repeating-linear-gradient(135deg, rgba(255,255,255,.04) 0 14px, transparent 14px 28px),
+        linear-gradient(135deg, #4b2a6b, #7a2f5a 55%, #a3473a); display: grid; place-items: center; animation: ad 6s infinite; }
+    .ad-card { text-align: center; }
+    .ad-card .logo { width: 54px; height: 54px; margin: 0 auto 10px; border-radius: 14px; background: rgba(255,255,255,.92); display: grid; place-items: center; color: #7a2f5a; font-weight: 800; font-size: 22px; }
+    .ad-card .t1 { font-weight: 700; font-size: clamp(14px, 2.2vw, 20px); }
+    .ad-card .t2 { font-size: 12px; opacity: .75; margin-top: 2px; }
+    .badge { position: absolute; left: 12px; bottom: 16px; font-size: 12px; font-weight: 600; background: rgba(0,0,0,.55); padding: 3px 8px; border-radius: 5px; }
+    .badge span { color: #ffd34d; }
+    .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255,255,255,.18); }
+    .bar i { display: block; height: 100%; width: 0; background: #ffd34d; animation: adbar 6s infinite linear; }
+    .skip-wait, .skip { position: absolute; right: 0; bottom: 22px; font-size: 13px; font-weight: 600; }
+    .skip-wait { background: rgba(0,0,0,.6); padding: 8px 14px; border: 1px solid rgba(255,255,255,.18); border-right: 0; animation: wait 6s infinite; }
+    .skip { display: flex; align-items: center; gap: 8px; background: rgba(0,0,0,.72); padding: 8px 16px; border: 1px solid rgba(255,255,255,.4); border-right: 0; opacity: 0; animation: skip 6s infinite; }
+    .skip svg { width: 14px; height: 14px; }
+    .press { position: absolute; right: 24px; bottom: 30px; width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--red-2); opacity: 0; animation: press 6s infinite; }
+    .now-playing { position: absolute; left: 14px; top: 12px; font-size: 12px; font-weight: 600; background: rgba(0,0,0,.45); padding: 3px 9px; border-radius: 5px; opacity: 0; animation: now 6s infinite; }
+    .demo-caption { text-align: center; color: var(--muted); font-size: 13px; margin-top: 12px; }
+
+    @keyframes ad    { 0%, 44% { opacity: 1; } 50%, 96% { opacity: 0; } 100% { opacity: 1; } }
+    @keyframes adbar { 0% { width: 0; } 44% { width: 38%; } 45%, 100% { width: 38%; opacity: 0; } }
+    @keyframes wait  { 0%, 30% { opacity: 1; } 31%, 100% { opacity: 0; } }
+    @keyframes skip  { 0%, 30% { opacity: 0; transform: translateX(8px); } 33%, 40% { opacity: 1; transform: none; background: rgba(0,0,0,.72); } 41%, 44% { opacity: 1; background: rgba(229,57,53,.9); } 48%, 100% { opacity: 0; } }
+    @keyframes press { 0%, 39% { opacity: 0; transform: scale(.4); } 41% { opacity: 1; transform: scale(1); } 47%, 100% { opacity: 0; transform: scale(1.6); } }
+    @keyframes now   { 0%, 50% { opacity: 0; } 55%, 92% { opacity: 1; } 97%, 100% { opacity: 0; } }
+
+    @media (prefers-reduced-motion: reduce) {
+      .scene.ad, .bar i, .skip-wait, .skip, .press, .now-playing { animation: none; }
+      .skip { opacity: 1; } .skip-wait { opacity: 0; }
+    }
+
+    /* Sections */
+    section { padding: 72px 0; border-top: 1px solid var(--line); }
+    h2 { font-size: clamp(26px, 3.2vw, 34px); letter-spacing: -.02em; margin: 0 0 10px; line-height: 1.15; }
+    .sub { color: var(--muted); margin: 0 0 36px; max-width: 40em; }
+
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .card { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+    .card h3 { margin: 12px 0 6px; font-size: 17px; }
+    .card p { margin: 0; color: var(--muted); font-size: 15px; }
+    .icon { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: rgba(229,57,53,.12); color: var(--red-2); }
+    .icon svg { width: 20px; height: 20px; }
+
+    .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .compare .card ul { margin: 12px 0 0; padding: 0; list-style: none; }
+    .compare li { display: flex; gap: 10px; padding: 7px 0; color: var(--muted); font-size: 15px; border-top: 1px dashed var(--line); }
+    .compare li:first-child { border-top: 0; }
+    .compare li b { color: var(--text); font-weight: 600; min-width: 1.2em; }
+    .compare .us { border-color: rgba(229,57,53,.5); }
+
+    ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
+    ol.steps li { counter-increment: s; display: grid; grid-template-columns: 44px 1fr; gap: 16px; align-items: start; background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+    ol.steps li::before { content: counter(s); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--red); color: #fff; font-weight: 700; font-size: 15px; }
+    ol.steps h3 { margin: 3px 0 4px; font-size: 16px; }
+    ol.steps p { margin: 0; color: var(--muted); font-size: 15px; }
+    code { font: 13.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #222228; border: 1px solid var(--line); padding: 1px 6px; border-radius: 5px; color: var(--text); }
+    .browsers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .browsers span { font-size: 13px; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; color: var(--muted); }
+
+    details { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 0 20px; margin-bottom: 10px; }
+    summary { cursor: pointer; padding: 16px 0; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "+"; color: var(--muted); font-weight: 400; font-size: 20px; line-height: 1; }
+    details[open] summary::after { content: "–"; }
+    details p { margin: 0 0 16px; color: var(--muted); font-size: 15px; }
+
+    .final { text-align: center; }
+    .final .ctas { justify-content: center; }
+
+    footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 13px; }
+    footer .wrap { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+
+    @media (max-width: 860px) {
+      .hero { grid-template-columns: 1fr; padding-top: 56px; gap: 40px; }
+      .grid3, .compare { grid-template-columns: 1fr; }
+      .nav-links a:not(.keep) { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <div class="wrap">
+      <a class="brand" href="#"><img src="icon.png" alt="">YouTube Auto Skip</a>
+      <div class="nav-links">
+        <a href="#how">How it works</a>
+        <a href="#install">Install</a>
+        <a href="#faq">FAQ</a>
+        <a class="keep" href="https://github.com/ThePeeps191/youtube-auto-skip">GitHub</a>
+      </div>
+    </div>
+  </nav>
+
+  <header class="wrap hero">
+    <div>
+      <span class="eyebrow"><b>v1.2.0</b> · Free and open source</span>
+      <h1>Never reach for the <em>Skip</em> button again.</h1>
+      <p class="lede">A tiny browser extension that presses YouTube's Skip button the moment it appears, even when the video is in a background window. <strong>Not an ad blocker:</strong> ads you can't skip play as normal.</p>
+      <div class="ctas">
+        <a class="btn btn-primary" href="https://github.com/ThePeeps191/youtube-auto-skip/archive/refs/heads/main.zip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
+          Download for Chrome
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/ThePeeps191/youtube-auto-skip">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+          View source
+        </a>
+      </div>
+      <p class="fine">Works in Chrome, Edge, Brave, Opera and other Chromium browsers.</p>
+    </div>
+
+    <div>
+      <div class="player" role="img" aria-label="Animation: an ad plays, the Skip button appears and is pressed automatically, and the video starts.">
+        <div class="scene video"></div>
+        <div class="now-playing">▶ Your video</div>
+        <div class="scene ad">
+          <div class="ad-card">
+            <div class="logo">A</div>
+            <div class="t1">Some product you didn't ask about</div>
+            <div class="t2">Sponsored</div>
+          </div>
+          <div class="badge">Ad · <span>0:14</span></div>
+          <div class="skip-wait">Skip in 3</div>
+          <div class="skip">Skip <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 5v14l9-7zM16 5h3v14h-3z"/></svg></div>
+          <div class="press"></div>
+          <div class="bar"><i></i></div>
+        </div>
+      </div>
+      <p class="demo-caption">The Skip button appears and is pressed straight away.</p>
+    </div>
+  </header>
+
+  <section id="how">
+    <div class="wrap">
+      <h2>How it works</h2>
+      <p class="sub">YouTube doesn't let a page script click its Skip button, so the extension sends a real click instead, the same input your mouse or keyboard would make.</p>
+      <div class="grid3">
+        <div class="card">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></div>
+          <h3>Watches the player</h3>
+          <p>Several times a second it checks the YouTube player for a Skip button you're allowed to press.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9l10 4-4 1.5L13.5 19z"/><path d="M5 3v3M3 5h3M5.5 9.5 3.5 11.5M9.5 5.5l2-2"/></svg></div>
+          <h3>Presses Skip</h3>
+          <p>With the window in front it clicks the button. Minimized or behind other windows, it presses Enter on it instead.</p>
+        </div>
+        <div class="card">
+          <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></div>
+          <h3>Leaves the rest alone</h3>
+          <p>No Skip button means no skip. Unskippable ads and bumpers play out exactly as YouTube shows them.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Auto skip, not ad block</h2>
+      <p class="sub">It only does what you'd do yourself, a little faster.</p>
+      <div class="compare">
+        <div class="card us">
+          <h3>YouTube Auto Skip</h3>
+          <ul>
+            <li><b>✓</b>Presses Skip as soon as it appears</li>
+            <li><b>✓</b>Ads still load and play the way YouTube shows them</li>
+            <li><b>✓</b>Unskippable ads play normally</li>
+            <li><b>✓</b>Works with the window minimized or in the background</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>A typical ad blocker</h3>
+          <ul>
+            <li><b>–</b>Stops ads from loading at all</li>
+            <li><b>–</b>Can break when YouTube changes things</li>
+            <li><b>–</b>Can trigger YouTube's ad blocker warnings</li>
+            <li><b>–</b>Often needs access to every site you visit</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>Install in a minute</h2>
+      <p class="sub">The extension isn't in the Chrome Web Store, so you add it yourself from the download. You only do this once.</p>
+      <ol class="steps">
+        <li><div><h3>Download and unzip</h3><p><a href="https://github.com/ThePeeps191/youtube-auto-skip/archive/refs/heads/main.zip">Download the zip</a> and unzip it. You'll get a folder called <code>youtube-auto-skip-main</code>. Keep it somewhere it won't get deleted, because the browser loads the extension from that folder.</p></div></li>
+        <li><div><h3>Open your extensions page</h3><p>Go to <code>chrome://extensions</code> (Edge: <code>edge://extensions</code>, Brave: <code>brave://extensions</code>, Opera: <code>opera://extensions</code>) and turn on <b>Developer mode</b>.</p></div></li>
+        <li><div><h3>Load the folder</h3><p>Click <b>Load unpacked</b> and choose the <code>youtube-auto-skip-main</code> folder. Your browser will say the extension can use the debugger. That's how it makes a real click.</p></div></li>
+        <li><div><h3>Refresh YouTube</h3><p>Reload any YouTube tabs you already have open. Click the extension's icon to turn it on or off and see how many ads it has skipped.</p></div></li>
+      </ol>
+      <div class="browsers"><span>Chrome</span><span>Edge</span><span>Brave</span><span>Opera</span><span>Vivaldi</span><span>Arc</span></div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <h2>Questions</h2>
+      <p class="sub">The short answers.</p>
+      <details>
+        <summary>Why does a "started debugging this browser" bar flash when an ad is skipped?</summary>
+        <p>YouTube ignores clicks made by scripts, so the extension uses the browser's debugger permission to send a real click. Your browser always shows that bar while the debugger is attached. The extension attaches only for the moment of the click and then lets go, so the bar disappears right away.</p>
+      </details>
+      <details>
+        <summary>Does it collect any data?</summary>
+        <p>No. It makes no network requests at all. The only things it stores are your on/off setting and the count of skipped ads, both kept in your browser.</p>
+      </details>
+      <details>
+        <summary>Does it skip ads I can't normally skip?</summary>
+        <p>No. It only acts when YouTube shows a Skip button. If there isn't one, the ad plays to the end.</p>
+      </details>
+      <details>
+        <summary>It stopped working. What happened?</summary>
+        <p>YouTube changes its player every so often. If the Skip button's code changes, the extension may stop finding it until it's updated. Check the GitHub page for a newer version, or open an issue there.</p>
+      </details>
+      <details>
+        <summary>Does it work on videos embedded in other websites?</summary>
+        <p>Not yet. It works on youtube.com itself.</p>
+      </details>
+      <details>
+        <summary>How do I update it?</summary>
+        <p>Download the latest zip, replace the old folder with the new one, then click the reload arrow on the extension's card on your extensions page.</p>
+      </details>
+    </div>
+  </section>
+
+  <section class="final">
+    <div class="wrap">
+      <h2>Get back to your video.</h2>
+      <p class="sub" style="margin-left:auto;margin-right:auto">Free and open source.</p>
+      <div class="ctas">
+        <a class="btn btn-primary" href="https://github.com/ThePeeps191/youtube-auto-skip/archive/refs/heads/main.zip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
+          Download YouTube Auto Skip
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <span>YouTube Auto Skip v1.2.0 · <a href="https://github.com/ThePeeps191/youtube-auto-skip">Source on GitHub</a></span>
+      <span>Not affiliated with or endorsed by YouTube or Google.</span>
+    </div>
+  </footer>
+
+</body>
+</html>

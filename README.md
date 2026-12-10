@@ -2,6 +2,8 @@
 
 A small Chrome extension that clicks YouTube's **Skip** button as soon as it appears.
 
+**Website:** https://thepeeps191.github.io/youtube-auto-skip
+
 It is **not an ad blocker**. Ads still load and play; when an ad has no Skip button (an unskippable ad), the extension simply waits for it to finish.
 
 ## How it works
@@ -25,3 +27,7 @@ It is **not an ad blocker**. Ads still load and play; when an ad has no Skip but
 - When the window is in front, the player must be on screen for the click to land; if you've scrolled it out of view, the extension waits.
 - Works on youtube.com, not on YouTube videos embedded in other sites.
 - YouTube changes its player markup from time to time. If skipping stops working, the selectors at the top of `content.js` probably need updating.
+
+## Website
+
+The product page lives in `docs/` and is served by GitHub Pages (Settings → Pages → Deploy from a branch → `main` / `/docs`).
